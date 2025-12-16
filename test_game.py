@@ -14,13 +14,21 @@ def test_card_creation():
     print("Testing card creation...")
     
     card = Card(Rank.ACE, Suit.SPADES)
-    assert str(card) == "A♠", f"Expected 'A♠', got '{card}'"
+    assert card.plain_str() == "A♠", f"Expected 'A♠', got '{card.plain_str()}'"
     assert card.rank.rank_value == 14, f"Expected 14, got {card.rank.rank_value}"
     
     # Test comparison
     ace = Card(Rank.ACE, Suit.HEARTS)
     king = Card(Rank.KING, Suit.HEARTS) 
     assert ace.rank > king.rank, "Ace should be higher than King"
+    
+    # Test color display (should contain color codes or be plain)
+    red_card = Card(Rank.KING, Suit.HEARTS)
+    black_card = Card(Rank.KING, Suit.SPADES)
+    
+    # The detailed strings should be different or contain the card info
+    assert "K♥" in red_card.detailed_str(), "Red card should contain suit symbol"
+    assert "K♠" in black_card.detailed_str(), "Black card should contain suit symbol"
     
     print("✓ Card creation tests passed")
 

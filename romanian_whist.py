@@ -6,16 +6,81 @@ A console-based implementation for 3-6 players with AI opponents.
 
 import random
 import sys
+import argparse
+import os
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Tuple, Union
 from enum import Enum
 import time
+
+class Colors:
+    """ANSI color codes for terminal output."""
+    RED = '\033[91m'
+    BLACK = '\033[90m'
+    WHITE = '\033[97m'
+    GREEN = '\033[92m'
+    BLUE = '\033[94m'
+    YELLOW = '\033[93m'
+    MAGENTA = '\033[95m'
+    CYAN = '\033[96m'
+    BOLD = '\033[1m'
+    UNDERLINE = '\033[4m'
+    RESET = '\033[0m'
+    
+    @classmethod
+    def colorize(cls, text: str, color: str) -> str:
+        """Add color to text if terminal supports colors."""
+        if cls.supports_color():
+            return f"{color}{text}{cls.RESET}"
+        return text
+    
+    @classmethod
+    def supports_color(cls) -> bool:
+        """Check if terminal supports color output."""
+        # Check if we're in a terminal and colors are supported
+        if not hasattr(sys.stdout, 'isatty') or not sys.stdout.isatty():
+            return False
+        
+        # Check environment variables
+        term = os.environ.get('TERM', '')
+        if any(keyword in term.lower() for keyword in ['color', 'xterm', 'screen', 'linux', 'tmux']):
+            return True
+            
+        # Check if COLORTERM is set
+        if os.environ.get('COLORTERM'):
+            return True
+            
+        # Check for common terminal emulators
+        if os.environ.get('TERM_PROGRAM') in ['vscode', 'iTerm.app', 'Terminal.app']:
+            return True
+        
+        # Windows terminal support
+        if os.name == 'nt':
+            # Enable ANSI escape sequences on Windows 10+
+            try:
+                import ctypes
+                kernel32 = ctypes.windll.kernel32
+                kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+                return True
+            except:
+                pass
+        
+        # Default to True for most modern terminals
+        return True
 
 class Suit(Enum):
     HEARTS = "♥"
     DIAMONDS = "♦"
     CLUBS = "♣"
     SPADES = "♠"
+    
+    @property
+    def color(self):
+        """Get the color for this suit."""
+        if self in [Suit.HEARTS, Suit.DIAMONDS]:
+            return Colors.RED
+        else:
+            return Colors.BLUE  # Dark green for clubs and spades
 
 class Rank(Enum):
     ACE = (14, "A")
@@ -49,10 +114,24 @@ class Card:
     suit: Suit
 
     def __str__(self):
+        card_text = f"{self.rank.display}{self.suit.value}"
+        return Colors.colorize(card_text, self.suit.color)
+    
+    def detailed_str(self):
+        """Return card with suit name for better readability."""
+        card_text = f"{self.rank.display}{self.suit.value} ({self.suit.name.title()})"
+        return Colors.colorize(card_text, self.suit.color)
+    
+    def plain_str(self):
+        """Return card without colors (for fallback or logging)."""
         return f"{self.rank.display}{self.suit.value}"
+    
+    def plain_detailed_str(self):
+        """Return detailed card without colors (for fallback or logging)."""
+        return f"{self.rank.display}{self.suit.value} ({self.suit.name.title()})"
 
     def __repr__(self):
-        return self.__str__()
+        return self.plain_str()  # Use plain for repr to avoid color codes in debugging
 
 @dataclass
 class Player:
@@ -74,6 +153,8 @@ class GameSettings:
     num_players: int = 4
     pattern: str = "1-8-1"  # or "8-1-8"
     forehead_final: bool = False  # Play final 1-card rounds with cards on forehead
+    player_name: str = None  # Player name from CLI
+    enable_beeps: bool = False  # Enable terminal beeps for invalid input
 
 class ConsoleUI:
     """Handles all console input/output and display formatting."""
@@ -85,9 +166,15 @@ class ConsoleUI:
 
     @staticmethod
     def print_header(title: str):
-        print("=" * 80)
-        print(f" {title:^78} ")
-        print("=" * 80)
+        header_text = f" {title:^78} "
+        if Colors.supports_color():
+            print("=" * 80)
+            print(Colors.colorize(header_text, Colors.BOLD + Colors.CYAN))
+            print("=" * 80)
+        else:
+            print("=" * 80)
+            print(header_text)
+            print("=" * 80)
 
     @staticmethod
     def print_separator():
@@ -104,11 +191,12 @@ class ConsoleUI:
         if show_numbers:
             # Display with numbers for selection
             cards_line = "  ".join(f"[{i+1:2}]" for i in range(len(hand)))
-            cards_display = "  ".join(f" {str(card):>3}" for card in hand)
+            # Don't use string formatting with colored text - just join with spaces
+            cards_display = "  ".join(f" {card.detailed_str()}" for card in hand)
             print(f"  {cards_line}")
             print(f"  {cards_display}")
         else:
-            cards_display = " ".join(str(card) for card in hand)
+            cards_display = " ".join(card.detailed_str() for card in hand)
             print(f"  {cards_display}")
 
     @staticmethod
@@ -120,8 +208,11 @@ class ConsoleUI:
         ConsoleUI.print_header("ROMANIAN WHIST")
         
         # Trump information
-        trump_text = f"Trump: {trump.suit.value}" if trump else "No Trump"
-        print(f"\n{trump_text:^80}")
+        if trump:
+            trump_display = f"Trump: {trump.detailed_str()}"
+        else:
+            trump_display = Colors.colorize("No Trump", Colors.YELLOW)
+        print(f"\n{trump_display:^90}")
         
         # Player information in a circle layout
         print(f"\n{'PLAYERS':^80}")
@@ -132,8 +223,8 @@ class ConsoleUI:
             score_text = f"Score: {player.score}"
             
             if player.is_human:
-                marker = "→ YOU ←"
-                name_display = f"{marker:^20}"
+                marker = Colors.colorize("→ YOU ←", Colors.BOLD + Colors.GREEN)
+                name_display = f"{marker:^30}"
             else:
                 name_display = f"{player.name:^20}"
             
@@ -141,16 +232,18 @@ class ConsoleUI:
             print(f"{name_display} {status}")
         
         # Current trick
-        print(f"\n{'CURRENT TRICK':^80}")
+        trick_header = Colors.colorize("CURRENT TRICK", Colors.BOLD + Colors.YELLOW)
+        print(f"\n{trick_header:^90}")
         if current_trick:
             for player, card in current_trick:
-                print(f"  {player.name}: {card}")
+                print(f"  {player.name}: {card.detailed_str()}")
         else:
-            print("  (No cards played yet)")
+            print(f"  {Colors.colorize('(No cards played yet)', Colors.CYAN)}")
         
         # Last trick winner
         if last_trick_winner:
-            print(f"\nLast trick won by: {last_trick_winner.name}")
+            winner_text = Colors.colorize(f"Last trick won by: {last_trick_winner.name}", Colors.GREEN)
+            print(f"\n{winner_text}")
         
         ConsoleUI.print_separator()
 
@@ -186,14 +279,14 @@ class ConsoleUI:
             try:
                 value = int(input(prompt))
                 if value < min_val or value > max_val:
-                    print(f"Please enter a number between {min_val} and {max_val}")
+                    print(f"\r Please enter a number between {min_val} and {max_val}", end='\n', flush=True)
                     continue
                 if value in invalid_values:
-                    print(f"Invalid choice: {value}")
+                    print(f"\r Invalid choice: {value}", end='\n', flush=True)
                     continue
                 return value
             except ValueError:
-                print("Please enter a valid number")
+                print("\r Please enter a valid number", end='\n', flush=True)
 
     @staticmethod
     def get_choice_input(prompt: str, choices: List[str]) -> str:
@@ -202,7 +295,7 @@ class ConsoleUI:
             choice = input(prompt).lower().strip()
             if choice in [c.lower() for c in choices]:
                 return choice
-            print(f"Please enter one of: {', '.join(choices)}")
+            print(f"\r Please enter one of: {', '.join(choices)}", end='\n', flush=True)
 
 class RomanianWhistGame:
     """Main game controller for Romanian Whist."""
@@ -223,10 +316,13 @@ class RomanianWhistGame:
 
     def _setup_players(self):
         """Initialize players."""
-        print("Setting up players...")
+        # Check if we have CLI settings for player name
+        if hasattr(self.settings, 'player_name') and self.settings.player_name:
+            name = self.settings.player_name
+        else:
+            print("Setting up players...")
+            name = input("Enter your name: ").strip() or "Human"
         
-        # Human player
-        name = input("Enter your name: ").strip() or "Human"
         self.players.append(Player(name=name, is_human=True))
         
         # AI players
@@ -362,8 +458,11 @@ class RomanianWhistGame:
         ConsoleUI.clear_screen()
         ConsoleUI.print_header(f"BIDDING - Hand {self.hand_number}")
         
-        trump_text = f"Trump: {self.trump.suit.value}" if self.trump else "No Trump"
-        print(f"\n{trump_text:^80}")
+        if self.trump:
+            trump_display = f"Trump: {self.trump.detailed_str()}"
+        else:
+            trump_display = Colors.colorize("No Trump", Colors.YELLOW)
+        print(f"\n{trump_display:^90}")
         print(f"Cards dealt: {self.cards_this_hand}")
         
         # Show all players and their hand sizes
@@ -478,8 +577,10 @@ class RomanianWhistGame:
             winner.tricks_won += 1
             leader_idx = self.players.index(winner)
             
-            print(f"\nTrick won by {winner.name}")
-            time.sleep(2)
+            winner_text = Colors.colorize(f"Trick won by {winner.name}", Colors.GREEN)
+            print(f"\n{winner_text}")
+            # time.sleep(2)
+            input("\nPress any key to continue ...")
             self.current_trick.clear()
 
     def _play_trick(self, leader_idx: int):
@@ -497,9 +598,9 @@ class RomanianWhistGame:
                 card = self._human_play_card(player)
             else:
                 card = self._ai_play_card(player)
-                print(f"\n{player.name} plays: {card}")
+                ai_play_text = f"{player.name} plays: {card.detailed_str()}"
+                print(f"\n{ai_play_text}")
                 time.sleep(1)
-            
             player.hand.remove(card)
             self.current_trick.append((player, card))
 
@@ -509,8 +610,14 @@ class RomanianWhistGame:
         
         # Show legal plays
         legal_cards = self._get_legal_plays(player)
-        if len(legal_cards) < len(player.hand):
-            print(f"\nLegal plays: {', '.join(str(c) for c in legal_cards)}")
+        # Show legal cards with their selection indices
+        legal_plays = []
+        for card in legal_cards:
+            # Find the index of this card in the player's hand (1-based)
+            card_index = player.hand.index(card) + 1
+            legal_plays.append(f"[{card_index}] {card}")
+        legal_text = Colors.colorize("Legal plays: ", Colors.YELLOW) + ", ".join(legal_plays)
+        print(f"\n{legal_text}")
         
         while True:
             try:
@@ -523,9 +630,9 @@ class RomanianWhistGame:
                 if card in legal_cards:
                     return card
                 else:
-                    print(f"Cannot play {card}. Must follow suit or play trump/discard.")
+                    print(f"\r Cannot play {card}. Must follow suit or play trump/discard.", end='\n', flush=True)
             except (ValueError, IndexError):
-                print("Invalid selection")
+                print("\r Invalid selection", end='\n', flush=True)
 
     def _ai_play_card(self, player: Player) -> Card:
         """AI logic for playing cards."""
@@ -544,8 +651,8 @@ class RomanianWhistGame:
             same_suit_cards = [c for c in legal_cards if c.suit == led_suit]
             if same_suit_cards:
                 # Try to win if possible, otherwise play low
-                highest_so_far = max(card for _, card in self.current_trick 
-                                   if card.suit == led_suit)
+                highest_so_far = max((card for _, card in self.current_trick 
+                                   if card.suit == led_suit), key=lambda c: c.rank.rank_value)
                 winning_cards = [c for c in same_suit_cards if c.rank.rank_value > highest_so_far.rank.rank_value]
                 
                 if winning_cards:
@@ -600,8 +707,11 @@ class RomanianWhistGame:
         ConsoleUI.print_header(f"HAND {self.hand_number} RESULTS")
         
         print(f"Cards dealt: {self.cards_this_hand}")
-        trump_text = f"Trump: {self.trump.suit.value}" if self.trump else "No Trump"
-        print(f"{trump_text}")
+        if self.trump:
+            trump_display = f"Trump: {self.trump.detailed_str()}"
+        else:
+            trump_display = Colors.colorize("No Trump", Colors.YELLOW)
+        print(trump_display)
         print()
         
         # Calculate scores for this hand
@@ -639,15 +749,45 @@ class RomanianWhistGame:
             print(f"{i:<6} {player.name:<15} {player.score:<8}")
         
         winner = ranked_players[0]
-        print(f"\n🏆 WINNER: {winner.name} with {winner.score} points! 🏆")
+        winner_text = Colors.colorize(f"🏆 WINNER: {winner.name} with {winner.score} points! 🏆", Colors.BOLD + Colors.YELLOW)
+        print(f"\n{winner_text}")
         
         if winner.is_human:
-            print("\nCongratulations! You won!")
+            congrats_text = Colors.colorize("Congratulations! You won!", Colors.GREEN)
+            print(f"\n{congrats_text}")
         else:
-            print(f"\nBetter luck next time! {winner.name} won this game.")
+            better_luck_text = Colors.colorize(f"Better luck next time! {winner.name} won this game.", Colors.CYAN)
+            print(f"\n{better_luck_text}")
+
+def parse_args():
+    """Parse command line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Romanian Whist - A console-based card game",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  %(prog)s                              # Interactive mode
+  %(prog)s --players 4 --pattern 1      # Quick start with 4 players, 1-8-1 pattern
+  %(prog)s -p 3 -g 2 -n "Alice"         # 3 players, 8-1-8 pattern, player name Alice
+  %(prog)s --quick                      # Use all defaults (4 players, 1-8-1, name "Human")
+        """)
+    
+    parser.add_argument('-p', '--players', type=int, choices=range(3, 7), 
+                       help='Number of players (3-6, default: interactive prompt)')
+    parser.add_argument('-g', '--pattern', type=int, choices=[1, 2],
+                       help='Game pattern: 1 for 1-8-1, 2 for 8-1-8 (default: interactive prompt)')
+    parser.add_argument('-n', '--name', type=str,
+                       help='Your player name (default: interactive prompt or "Human")')
+    parser.add_argument('--quick', action='store_true',
+                       help='Quick start with defaults (4 players, 1-8-1 pattern, name "Human")')
+    parser.add_argument('--version', action='version', version='Romanian Whist 1.0')
+    
+    return parser.parse_args()
 
 def main():
     """Main function to start the game."""
+    args = parse_args()
+    
     ConsoleUI.clear_screen()
     ConsoleUI.print_header("WELCOME TO ROMANIAN WHIST")
     
@@ -656,23 +796,45 @@ def main():
     print("lose 1 point per trick difference for failure.")
     print()
     
-    # Get game settings
-    num_players = ConsoleUI.get_int_input(
-        "Number of players (3-6, recommended 4): ", 3, 6
-    )
-    
-    print("\nGame patterns:")
-    print("1. 1-8-1: Start with 1 card, increase to 8, then decrease to 1")
-    print("2. 8-1-8: Start with 8 cards, decrease to 1, then increase to 8")
-    
-    pattern_choice = ConsoleUI.get_choice_input(
-        "Choose pattern (1 or 2): ", ["1", "2"]
-    )
-    pattern = "1-8-1" if pattern_choice == "1" else "8-1-8"
+    # Handle CLI arguments or interactive setup
+    if args.quick:
+        # Quick start with all defaults
+        num_players = 4
+        pattern = "1-8-1"
+        player_name = "Human"
+        print("Quick start: 4 players, 1-8-1 pattern, player name 'Human'")
+    else:
+        # Get settings from CLI args or interactive prompts
+        if args.players is not None:
+            num_players = args.players
+            print(f"Using {num_players} players from command line")
+        else:
+            num_players = ConsoleUI.get_int_input(
+                "Number of players (3-6, recommended 4): ", 3, 6
+            )
+        
+        if args.pattern is not None:
+            pattern = "1-8-1" if args.pattern == 1 else "8-1-8"
+            pattern_name = "1-8-1" if args.pattern == 1 else "8-1-8"
+            print(f"Using {pattern_name} pattern from command line")
+        else:
+            print("\nGame patterns:")
+            print("1. 1-8-1: Start with 1 card, increase to 8, then decrease to 1")
+            print("2. 8-1-8: Start with 8 cards, decrease to 1, then increase to 8")
+            
+            pattern_choice = ConsoleUI.get_choice_input(
+                "Choose pattern (1 or 2): ", ["1", "2"]
+            )
+            pattern = "1-8-1" if pattern_choice == "1" else "8-1-8"
+        
+        player_name = args.name
+        if args.name:
+            print(f"Using player name '{args.name}' from command line")
     
     settings = GameSettings(
         num_players=num_players,
-        pattern=pattern
+        pattern=pattern,
+        player_name=player_name
     )
     
     # Start game

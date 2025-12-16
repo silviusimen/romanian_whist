@@ -23,6 +23,14 @@ def demo_card_display():
     # Show hand display
     ConsoleUI.display_hand(cards, "Sample Hand", True)
     
+    print("\nCompact display:")
+    for i, card in enumerate(cards, 1):
+        print(f"  [{i}] {card}")
+    
+    print("\nDetailed display:")
+    for i, card in enumerate(cards, 1):
+        print(f"  [{i}] {card.detailed_str()}")
+    
     print("\nCard symbols used:")
     for suit in Suit:
         print(f"  {suit.name}: {suit.value}")

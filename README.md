@@ -16,8 +16,10 @@ Romanian Whist is a trick-taking card game where players must bid exactly how ma
 
 ### Console UI
 - **Clear Table Display**: See all players, their hands, bids, and scores
+- **Colorized Cards**: Red suits (♥♦) in red, black suits (♠♣) in default color
 - **Card Selection**: Easy numbered card selection system
 - **Visual Feedback**: Clear display of current trick, trump suit, and game state
+- **Enhanced Headers**: Colored headers and important game messages
 - **Score Tracking**: Traditional Romanian Whist scoring table
 
 ### Game Mechanics
@@ -31,6 +33,8 @@ Romanian Whist is a trick-taking card game where players must bid exactly how ma
 - Intuitive card numbering for selection
 - Clear bidding phase with constraint validation
 - Real-time game state display
+- Colorized interface with automatic color detection
+- Cross-platform color support (Windows/Linux/macOS)
 - Comprehensive final scoring
 
 ## Installation & Running
@@ -42,6 +46,45 @@ cd whist
 
 # Run the game (requires Python 3.7+)
 python romanian_whist.py
+
+# Or use command line options for quick start
+python romanian_whist.py --quick                    # All defaults
+python romanian_whist.py -p 4 -g 1 -n "Alice"      # 4 players, 1-8-1, name Alice
+python romanian_whist.py --players 3 --pattern 2   # 3 players, 8-1-8 pattern
+
+# Or use Makefile shortcuts (recommended)
+make quick                                          # Fastest way to start
+make play-3                                         # 3-player game
+make play-6                                         # 6-player game
+make help                                           # Show all available commands
+```
+
+### Makefile Commands
+
+The project includes a Makefile with convenient shortcuts:
+
+**Game Commands:**
+- `make play` - Interactive game setup
+- `make quick` - Quick start (4 players, 1-8-1, "Human")
+- `make play-3` - 3-player game with 8-1-8 pattern
+- `make play-6` - 6-player game with 1-8-1 pattern
+
+**Development Commands:**
+- `make test` - Run test suite
+- `make demo` - Show features demo
+- `make check` - Run tests + linting
+- `make clean` - Clean temporary files
+
+### Command Line Options
+
+```
+  -h, --help            Show help message
+  -p, --players {3,4,5,6}
+                        Number of players (default: interactive prompt)
+  -g, --pattern {1,2}   Game pattern: 1 for 1-8-1, 2 for 8-1-8
+  -n, --name NAME       Your player name
+  --quick               Quick start with defaults (4 players, 1-8-1, "Human")
+  --version             Show version number
 ```
 
 No additional dependencies required - uses only Python standard library.
