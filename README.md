@@ -12,6 +12,10 @@ Romanian Whist is a trick-taking card game where players must bid exactly how ma
 - **Trump Cards**: Determined by the next card after dealing (except 8-card hands)
 - **Scoring**: +5 + bid points for exact success, -1 point per trick difference for failures
 
+References:
+* [https://www.pagat.com/exact/romwhist.html](https://www.pagat.com/exact/romwhist.html)
+* [https://en.wikipedia.org/wiki/Romanian_whist](https://en.wikipedia.org/wiki/Romanian_whist)
+
 ## Features
 
 ### Console UI
